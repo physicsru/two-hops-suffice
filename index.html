@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When Do Two Hops Suffice? Learning Reusable Composition in Looped Transformers</title>
+<meta name="description" content="A full-causal looped Transformer trained only on ≤2-hop answers composes 2,048 hops at 99.92% accuracy — by learning to keep waiting states usable across loops.">
+<meta property="og:title" content="When Do Two Hops Suffice? Learning Reusable Composition in Looped Transformers">
+<meta property="og:description" content="≤2-hop labels → 2,048-hop composition at 99.92%. Waiting-state consistency (Wait-CS) keeps unexecuted operations readable across loops.">
+<meta property="og:url" content="https://physicsru.github.io/two-hops-suffice/">
+<meta property="og:image" content="https://physicsru.github.io/two-hops-suffice/assets/fig3_api_depth_poster.png">
+<link rel="canonical" href="https://physicsru.github.io/two-hops-suffice/">
+<meta name="theme-color" content="#070B1F">
+
+<!-- =====================================================================
+     EDIT ME: project links. Leave a URL as "" to show a dimmed "soon" button.
+     ===================================================================== -->
+<script>
+  window.PAGE_LINKS = {
+    paper: "",   // e.g. "paper.pdf" or an OpenReview link
+    arxiv: "",   // e.g. "https://arxiv.org/abs/XXXX.XXXXX"
+    code:  ""    // e.g. "https://github.com/your-org/two-hops"
+  };
+</script>
+
+<!-- Fonts (optional — graceful system-font fallback when offline) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=JetBrains+Mono:wght@400;600&display=swap">
+<!-- KaTeX (optional — hand-set HTML math is shown when offline) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============================ NAV ============================ -->
+<nav class="nav" id="nav">
+  <a class="nav-brand" href="#top"><span class="brand-mark">2<small>h</small></span> Two Hops Suffice</a>
+  <div class="nav-links">
+    <a href="#depth">Depth</a>
+    <a href="#inside">Inside the loop</a>
+    <a href="#wait">Wait-CS</a>
+    <a href="#gate">Read-tolerance gate</a>
+    <a href="#beyond">Beyond one world</a>
+    <a href="#cite" class="nav-cite">Cite</a>
+  </div>
+</nav>
+
+<!-- ============================ HERO ============================ -->
+<header class="hero" id="top">
+  <canvas id="hero-canvas" aria-hidden="true"></canvas>
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="hero-inner">
+    <p class="eyebrow reveal">Looped Transformers · Compositional generalization · Mechanistic analysis</p>
+    <h1 class="hero-title reveal">
+      <span class="hero-main">When Do <span class="grad">Two Hops</span> Suffice?</span>
+      <span class="hero-sub">Learning Reusable Composition in Looped Transformers</span>
+    </h1>
+    <div class="authors-block reveal">
+      <p class="authors">
+        <a href="mailto:ru.wang@weblab.t.u-tokyo.ac.jp">Ru Wang</a><sup>*</sup>
+        <span class="dot">·</span>
+        <span>Gouki Minegishi</span>
+        <span class="dot">·</span>
+        <span>Yivan Zhang</span>
+        <span class="dot">·</span>
+        <span>Qi Cao</span>
+        <span class="dot">·</span>
+        <span>Yutaka Matsuo</span>
+      </p>
+      <p class="affil">The University of Tokyo <span class="dot">·</span> <span class="preprint-tag">Preprint</span></p>
+    </div>
+
+    <div class="hero-claim reveal">
+      <div class="claim-col">
+        <div class="claim-num"><span class="counter" data-to="2" data-dec="0">2</span></div>
+        <div class="claim-lab">max hops in<br>answer labels</div>
+      </div>
+      <div class="claim-arrow" aria-hidden="true">
+        <svg viewBox="0 0 120 24"><defs><linearGradient id="ga" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="0"><stop offset="0" stop-color="#818CF8"/><stop offset="1" stop-color="#F0ABFC"/></linearGradient></defs><path d="M2 12 H108" stroke="url(#ga)" stroke-width="2.5" stroke-dasharray="4 6" class="dash-flow"/><path d="M104 5 L116 12 L104 19" fill="none" stroke="#F0ABFC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="claim-col">
+        <div class="claim-num"><span class="counter" data-to="2048" data-dec="0">2,048</span></div>
+        <div class="claim-lab">hops composed at<br><b>99.92%</b> accuracy</div>
+      </div>
+    </div>
+
+    <div class="btn-row reveal" id="link-row">
+      <a class="btn btn-primary" data-link="paper" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z M14 2v6h6" /></svg>Paper</a>
+      <a class="btn" data-link="arxiv" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4L4 20"/></svg>arXiv</a>
+      <a class="btn" data-link="code" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Code</a>
+      <a class="btn" href="#cite"><svg viewBox="0 0 24 24"><path d="M7 7h4v4H7zm0 4c0 3-1 5-3 6M15 7h4v4h-4zm0 4c0 3-1 5-3 6"/></svg>BibTeX</a>
+    </div>
+  </div>
+  <a class="scroll-cue" href="#question" aria-label="Scroll down"><span></span></a>
+</header>
+
+<!-- ============================ THE QUESTION ============================ -->
+<section class="section question" id="question">
+  <div class="wrap two-col">
+    <div class="reveal">
+      <p class="kicker">The question</p>
+      <h2>Can a loop learn <span class="grad-ink">reusable</span> multi-hop composition from answers supervised at ≤ 2 hops?</h2>
+      <p class="lede">Each relation <span class="m"><i>r</i></span> is an atomic map <span class="m">φ<sub><i>r</i></sub> : 𝓔 → 𝓔</span>. A query chains <i>d</i> of them; one shared loop executes one hop.</p>
+      <div class="eq-card">
+        <span class="math" data-tex="v_0 = x,\quad v_i = \phi_{r_i}(v_{i-1}),\quad y = v_d"><i>v</i><sub>0</sub> = <i>x</i>, &nbsp; <i>v<sub>i</sub></i> = φ<sub><i>r<sub>i</sub></i></sub>(<i>v</i><sub><i>i</i>−1</sub>), &nbsp; <i>y</i> = <i>v<sub>d</sub></i></span>
+        <span class="math" data-tex="H^{t+1} = F_\theta(H^t)"><i>H</i><sup><i>t</i>+1</sup> = <i>F</i><sub>θ</sub>(<i>H<sup>t</sup></i>)</span>
+      </div>
+      <ul class="facts">
+        <li><b>500</b> entities, <b>20</b> random permutation relations</li>
+        <li><b>10,000</b> atomic + <b>80,000</b> two-hop answer labels — nothing deeper</li>
+        <li>Label inventory grows linearly in <span class="m"><i>N<sub>R</sub></i></span>; test programs grow as <span class="m"><i>N<sub>R</sub><sup>d</sup></i></span></li>
+      </ul>
+    </div>
+
+    <!-- interactive wait / execute / hold explainer -->
+    <div class="explainer reveal" id="explainer">
+      <div class="ex-head">
+        <div>
+          <div class="ex-title">One loop = one hop</div>
+          <div class="ex-subtitle">Schematic of the three state roles</div>
+        </div>
+        <div class="seg" role="tablist" aria-label="Training objective">
+          <button class="seg-btn" data-mode="ce" role="tab">Plain loop</button>
+          <button class="seg-btn active" data-mode="cs" role="tab">+ Wait-CS</button>
+        </div>
+      </div>
+      <div class="ex-strip" id="ex-strip"></div>
+      <div class="ex-meter">
+        <span class="exm-lab">waiting drift <span class="m">ρ<sub>wait</sub></span></span>
+        <div class="exm-track"><div class="exm-gate"><span>read tolerance ρ = 1</span></div><div class="exm-fill" id="exm-fill"></div></div>
+        <span class="exm-val" id="exm-val">0.002</span>
+      </div>
+      <div class="ex-legend">
+        <span><i class="lg lg-hold"></i>hold — computed entity</span>
+        <span><i class="lg lg-exec"></i>execute — frontier</span>
+        <span><i class="lg lg-wait"></i>wait — relation not yet applied</span>
+      </div>
+      <div class="ex-controls">
+        <button class="icon-btn" id="ex-play" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <input type="range" id="ex-loop" min="0" max="11" step="1" value="0" aria-label="Loop step">
+        <span class="ex-readout">loop <b id="ex-t">0</b> / 11</span>
+      </div>
+      <p class="ex-caption" id="ex-caption">With Wait-CS, every waiting relation stays at its clean embedding until the frontier reaches it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PILLAR 0: DEPTH ============================ -->
+<section class="section pillar" id="depth">
+  <div class="wrap">
+    <div class="pillar-head reveal">
+      <span class="pill-num">01</span>
+      <div>
+        <p class="kicker">Frontier LLMs vs. our ≤2-hop loop</p>
+        <h2>Two-hop labels, <span class="grad-ink">two-thousand-hop</span> chains.</h2>
+        <p class="lede">Frontier APIs receive the complete atomic fact table in context—and still decay on long chains. Our looped Transformer never saw an answer deeper than two hops.</p>
+      </div>
+    </div>
+
+    <div class="chart-shell reveal" id="depth-chart">
+      <div class="chart-main">
+        <div class="chart-top">
+          <div class="depth-badge"><span>depth</span><b id="dc-depth">2</b></div>
+          <div class="chart-ctrls">
+            <button class="icon-btn" id="dc-play" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+            <button class="icon-btn" id="dc-replay" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none"/></svg></button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas id="dc-canvas" aria-label="Accuracy versus composition depth chart"></canvas><div class="dc-tip" id="dc-tip"></div></div>
+        <div class="scrub">
+          <input type="range" id="dc-scrub" min="0" max="11" step="0.001" value="0" aria-label="Composition depth scrubber">
+          <div class="scrub-ticks" id="dc-ticks"></div>
+        </div>
+        <div class="legend" id="dc-legend"></div>
+      </div>
+      <aside class="scoreboard">
+        <div class="sb-head"><span class="kicker">Live scoreboard</span><span class="sb-d">accuracy at <b>d = <span id="sb-d">2</span></b></span></div>
+        <ol class="sb-list" id="sb-list"></ol>
+        <div class="sb-gap" id="sb-gap"></div>
+      </aside>
+    </div>
+    <p class="fineprint reveal">Accuracy scores the final entity (uniform guess: 1/500 = 0.2%). APIs: 40 mixed queries per depth; safety refusals count as failures (only Claude Opus 5.5 refuses—every non-refused answer is correct). Because APIs retrieve facts in context under unequal compute budgets, this is practical reliability context, not a compute- or protocol-matched comparison. Standalone media: <a href="assets/fig3_api_depth_anim.mp4">MP4</a> · <a href="assets/fig3_api_depth_anim.gif">GIF</a>.</p>
+
+    <div class="walls reveal" id="walls">
+      <div class="walls-head">
+        <div>
+          <div class="walls-title">Every trained baseline hits a depth wall</div>
+          <div class="walls-sub">Accuracy (%) by composition depth · same world, 200k (sample-equivalent) updates · hover a cell</div>
+        </div>
+        <div class="heat-scale"><span>0</span><i></i><span>100</span></div>
+      </div>
+      <div class="heat" id="heat"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PILLAR 1: INSIDE ============================ -->
+<section class="section pillar alt" id="inside">
+  <div class="wrap">
+    <div class="pillar-head reveal">
+      <span class="pill-num">02</span>
+      <div>
+        <p class="kicker">Inside the black box</p>
+        <h2>Same loop, same labels—<span class="grad-ink">stable manifold</span> across 512 hops.</h2>
+        <p class="lede">Probing one ≤2-hop Clean Wait-CS run on 32 three-cycle chains. Before generalization, hidden states scatter off the entity manifold as depth grows; after, they lock onto their target embeddings.</p>
+      </div>
+    </div>
+    <div class="media-grid">
+      <figure class="studio reveal" data-media="assets/fig1_depth_stack">
+        <div class="studio-bar"><span class="dots"><i></i><i></i><i></i></span><span class="studio-title">Hidden-state manifold · continuous point-landing (d = 1 → 512)</span></div>
+        <div class="studio-stage"></div>
+      </figure>
+      <div class="stat-stack reveal">
+        <div class="duo">
+          <div class="duo-card bad">
+            <div class="duo-k">60k updates · before</div>
+            <div class="duo-v">96.9% <span>→</span> 12.5%</div>
+            <div class="duo-s">d = 2 → d = 512 · states drift off the 3-cycle manifold</div>
+            <div class="mini-bars" data-vals="96.9,12.5"></div>
+          </div>
+          <div class="duo-card good">
+            <div class="duo-k">200k updates · after</div>
+            <div class="duo-v">100% <span>everywhere</span></div>
+            <div class="duo-s">through d = 512 · states stay near their target embeddings</div>
+            <div class="mini-bars" data-vals="100,100"></div>
+          </div>
+        </div>
+        <p class="note">Rings mark each cycle's three target entity embeddings; as loop depth <i>d</i> = 1 → 512 plays forward, each step places +32 newly executed hop states into the arena (bright + drop-stem = newly placed hop; filled = decodes to target entity, hollow = wrong token). Between 120k and 130k updates, depth-128 accuracy rises 84.67% → 99.67% while waiting-state displacement at loop 64 falls 0.961 → 0.285.</p>
+      </div>
+    </div>
+
+    <div class="i3d-shell reveal" id="i3d-fig1">
+      <div class="i3d-bar">
+        <div class="i3d-bar-left">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="i3d-tag">Interactive 3D</span>
+          <span class="studio-title">Final state at d = 512 · drag with mouse to rotate · scroll to zoom</span>
+        </div>
+        <div class="i3d-tools">
+          <button class="i3d-btn active" data-i3d-preset="13.5,23,1">3D View</button>
+          <button class="i3d-btn" data-i3d-preset="0,2,1">Side · Drift z</button>
+          <button class="i3d-btn" data-i3d-preset="0,90,1">Top-Down · (e₁, e₂, e₃)</button>
+          <span class="i3d-sep"></span>
+          <button class="i3d-btn active" data-i3d-act="sync" title="Rotate both 60k and 200k together">Sync</button>
+          <button class="i3d-btn" data-i3d-act="spin" title="Auto-rotate turntable">↻ Spin</button>
+          <button class="i3d-btn" data-i3d-act="reset" title="Reset camera">Reset</button>
+        </div>
+      </div>
+      <div class="i3d-pair">
+        <div class="i3d-pane">
+          <div class="i3d-pane-hd warn">
+            <div class="i3d-pane-row">
+              <div class="i3d-pane-t"><i style="background:#EA580C"></i>Not compositionally generalizing</div>
+              <span class="i3d-step-pill">60k updates · d = 512</span>
+            </div>
+            <div class="i3d-chips">
+              <div class="i3d-chip"><span>Answer acc.</span><b>12.5%</b></div>
+              <div class="i3d-chip"><span>Decoded ok</span><b>28.0%</b></div>
+              <div class="i3d-chip"><span>Mean z</span><b>9.74</b></div>
+            </div>
+          </div>
+          <canvas class="i3d-canvas" id="i3d-fig1-60k" aria-label="Interactive 3D manifold at 60k updates, d=512"></canvas>
+        </div>
+        <div class="i3d-pane">
+          <div class="i3d-pane-hd good">
+            <div class="i3d-pane-row">
+              <div class="i3d-pane-t"><i style="background:#10B981"></i>Compositionally generalizing</div>
+              <span class="i3d-step-pill">200k updates · d = 512</span>
+            </div>
+            <div class="i3d-chips">
+              <div class="i3d-chip"><span>Answer acc.</span><b>100%</b></div>
+              <div class="i3d-chip"><span>Decoded ok</span><b>100.0%</b></div>
+              <div class="i3d-chip"><span>Mean z</span><b>0.05</b></div>
+            </div>
+          </div>
+          <canvas class="i3d-canvas" id="i3d-fig1-200k" aria-label="Interactive 3D manifold at 200k updates, d=512"></canvas>
+        </div>
+      </div>
+      <div class="i3d-foot">
+        <div class="i3d-legend">
+          <span><b style="color:#2a78d6">●</b> e₁</span>
+          <span><b style="color:#e8a100">▲</b> e₂</span>
+          <span><b style="color:#b83a8e">■</b> e₃</span>
+          <span>· Filled = decodes to target entity · Hollow = drifted to wrong token · Hover any point to inspect</span>
+        </div>
+        <div class="i3d-cam" id="i3d-fig1-cam">azim +14° · elev 23° · zoom 1.00×</div>
+      </div>
+      <div class="i3d-tip" id="i3d-fig1-tip"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PILLAR 2: WAIT-CS ============================ -->
+<section class="section pillar" id="wait">
+  <div class="wrap">
+    <div class="pillar-head reveal">
+      <span class="pill-num">03</span>
+      <div>
+        <p class="kicker">The bottleneck &amp; the fix</p>
+        <h2>Atomic skills were never the problem. <span class="grad-ink">Waiting</span> was.</h2>
+        <p class="lede">Before a later operation is ever invoked, its representation silently drifts across preceding loops until the shared update can no longer read it. Wait-CS trains it to stay put—with no answer labels at all.</p>
+      </div>
+    </div>
+
+    <div class="evidence reveal">
+      <div class="ev">
+        <div class="ev-n">1</div>
+        <div class="ev-h">Decodable ≠ reusable</div>
+        <div class="ev-v"><span>100.00%</span><em>decoded</em> <span class="arrow">→</span> <span class="bad-t">56.56%</span><em>reused</em></div>
+        <p>A CE-only loop decodes every intermediate state correctly, yet feeding those continuous states to the next hop fails (100.00% with gold embeddings). Wait-CS: 100.00% on both.</p>
+      </div>
+      <div class="ev">
+        <div class="ev-n">2</div>
+        <div class="ev-h">Realigning outputs isn't enough</div>
+        <div class="ev-v"><span class="bad-t">0–2</span><em>/300</em> <span class="arrow">→</span> <span class="good-t">298–300</span><em>/300</em></div>
+        <p>DiscoLoop-style output realignment over 128 loops barely helps—until <i>waiting</i> relations are also reset to their clean embeddings.</p>
+      </div>
+      <div class="ev">
+        <div class="ev-n">3</div>
+        <div class="ev-h">Per-step error doesn't explain the wall</div>
+        <div class="ev-v"><span>≈92.4%</span><em>predicted</em> <span class="arrow">→</span> <span class="bad-t">0.21%</span><em>observed</em></div>
+        <p>Wait-CS alone (no anchors) already reuses single steps at 99.94%; independent compounding predicts (4797/4800)<sup>127</sup> ≈ 92.4% at d = 128. It scores chance: <b>multi-loop state drift</b> is the bottleneck.</p>
+      </div>
+    </div>
+
+    <div class="media-grid flip">
+      <div class="method-card reveal">
+        <div class="mc-k">Constructed-state consistency</div>
+        <div class="eq-card eq-lg">
+          <span class="math" data-tex="\mathcal{L}_{\mathrm{CS}}=\frac{1}{N_{\mathrm{CS}}}\sum_{b,\,i\neq k_b+1} M_{b,i}\, D\!\left(F_\theta(\tilde S_b)_i,\, S_{b,i}\right)">𝓛<sub>CS</sub> = <span class="frac"><span>1</span><span><i>N</i><sub>CS</sub></span></span> Σ<sub><i>b</i>, <i>i</i>≠<i>k<sub>b</sub></i>+1</sub> <i>M<sub>b,i</sub></i> <i>D</i>( <i>F</i><sub>θ</sub>(<i>S̃<sub>b</sub></i>)<sub><i>i</i></sub>, <i>S<sub>b,i</sub></i> )</span>
+        </div>
+        <p>Build a synthetic deep state <span class="m"><i>S</i></span>: root entity, random entities at completed positions, relation embeddings at waiting positions. Waiting positions (<span class="m"><i>i</i> &gt; <i>k<sub>b</sub></i>+1</span>) must map back to themselves; the executing frontier is left free.</p>
+        <div class="cs-duo">
+          <div class="cs-opt">
+            <div class="cs-name">Clean Wait-CS</div>
+            <div class="cs-sig"><span class="m">σ = 0</span></div>
+            <div class="cs-eq"><span class="math" data-tex="F_\theta(S)_i \approx S_i"><i>F</i><sub>θ</sub>(<i>S</i>)<sub><i>i</i></sub> ≈ <i>S<sub>i</sub></i></span></div>
+            <div class="cs-d">point invariance</div>
+          </div>
+          <div class="cs-opt cs-hi">
+            <div class="cs-name">Denoising Wait-CS</div>
+            <div class="cs-sig"><span class="m">σ ≤ 0.1</span></div>
+            <div class="cs-eq"><span class="math" data-tex="F_\theta(S+\varepsilon)_i \to S_i"><i>F</i><sub>θ</sub>(<i>S</i>+ε)<sub><i>i</i></sub> → <i>S<sub>i</sub></i></span></div>
+            <div class="cs-d">local contraction basin</div>
+          </div>
+        </div>
+        <div class="obj">Full objective: <span class="math" data-tex="\mathcal{L}_{\mathrm{CE}}+\lambda_A\mathcal{L}_{\mathrm{anchor}}+\lambda_C\mathcal{L}_{\mathrm{CS}}">𝓛<sub>CE</sub> + λ<sub>A</sub>𝓛<sub>anchor</sub> + λ<sub>C</sub>𝓛<sub>CS</sub></span> — answer CE stops at depth 2.</div>
+      </div>
+      <figure class="studio reveal" data-media="assets/fig4_wait_cs">
+        <div class="studio-bar"><span class="dots"><i></i><i></i><i></i></span><span class="studio-title">Waiting-state consistency · Clean vs. Denoising</span></div>
+        <div class="studio-stage"></div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PILLAR 3: GATE ============================ -->
+<section class="section pillar dark" id="gate">
+  <div class="wrap">
+    <div class="pillar-head reveal">
+      <span class="pill-num">04</span>
+      <div>
+        <p class="kicker">The phase-transition law</p>
+        <h2>Composition turns on when drift crosses the <span class="grad">read-tolerance gate</span>.</h2>
+        <p class="lede">Generalizing and failing loops share essentially the same single-loop read tolerance. What differs is what earlier loops write and preserve. Normalize both errors by that tolerance:</p>
+      </div>
+    </div>
+
+    <div class="rho-defs reveal">
+      <div class="rho">
+        <div class="rho-sym"><span class="math" data-tex="\rho_{\mathrm{wait}}">ρ<sub>wait</sub></span></div>
+        <div class="rho-txt"><b>Waiting drift</b> of a not-yet-executed relation ÷ next-loop read tolerance</div>
+      </div>
+      <div class="rho">
+        <div class="rho-sym"><span class="math" data-tex="\rho_{\mathrm{write}}">ρ<sub>write</sub></span></div>
+        <div class="rho-txt"><b>Frontier write error</b> of the newly computed entity ÷ next-loop read tolerance</div>
+      </div>
+      <div class="rho rho-law">
+        <div class="rho-sym"><span class="math" data-tex="\max_t \rho_{\mathrm{wait}},\ \max_t \rho_{\mathrm{write}} < 1">max<sub><i>t</i></sub> ρ<sub>wait</sub>, max<sub><i>t</i></sub> ρ<sub>write</sub> &lt; 1</span></div>
+        <div class="rho-txt">Both below the gate ⇒ deep composition emerges</div>
+      </div>
+    </div>
+
+    <div class="gate-grid">
+      <div class="gate-viz reveal" id="gate-viz">
+        <div class="gv-head">Denoising Wait-CS, 300 depth-128 chains · log scale</div>
+        <div class="gv-row" data-from="1.05" data-to="0.0033">
+          <div class="gv-lab"><span class="math" data-tex="\max_t \rho_{\mathrm{wait}}">max<sub><i>t</i></sub> ρ<sub>wait</sub></span></div>
+          <div class="gv-track"><div class="gv-gate"><span>ρ = 1</span></div><div class="gv-ghost"></div><div class="gv-dot"><b></b></div></div>
+          <div class="gv-val"><span class="gv-from">1.05</span> → <span class="gv-to">0.0033</span></div>
+        </div>
+        <div class="gv-row" data-from="4.49" data-to="0.12">
+          <div class="gv-lab"><span class="math" data-tex="\max_t \rho_{\mathrm{write}}">max<sub><i>t</i></sub> ρ<sub>write</sub></span></div>
+          <div class="gv-track"><div class="gv-gate"><span>ρ = 1</span></div><div class="gv-ghost"></div><div class="gv-dot"><b></b></div></div>
+          <div class="gv-val"><span class="gv-from">4.49</span> → <span class="gv-to">0.12</span></div>
+        </div>
+        <div class="gv-axis"><span>0.001</span><span>0.01</span><span>0.1</span><span>1</span><span>10</span></div>
+        <button class="ghost-btn" id="gv-replay">↻ replay 20k → 200k</button>
+        <ol class="timeline">
+          <li><b>70k</b> both ratios cross below ρ = 1 <span>~60–61% at d = 128</span></li>
+          <li><b>130k</b> accuracy climbs <span>93.0% at d = 128</span></li>
+          <li><b>140k–200k</b> composition locked in <span>100% at d = 128</span></li>
+        </ol>
+        <p class="gv-note">CE-only stalls near or above ρ = 1 and fails beyond depth two. Clean Wait-CS crosses at 70k too, but rebounds transiently at 80k (<span class="m">max<sub><i>t</i></sub> ρ<sub>write</sub></span> = 1.11, 45.0% accuracy); Denoising Wait-CS does not.</p>
+      </div>
+      <figure class="studio studio-dark reveal" data-media="assets/fig8_wd_gate">
+        <div class="studio-bar"><span class="dots"><i></i><i></i><i></i></span><span class="studio-title">Write error &amp; waiting drift vs. read tolerance</span></div>
+        <div class="studio-stage"></div>
+      </figure>
+    </div>
+
+    <div class="i3d-shell i3d-dark reveal" id="i3d-fig8">
+      <div class="i3d-bar">
+        <div class="i3d-bar-left">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="i3d-tag">Interactive 3D</span>
+          <span class="studio-title">Read-tolerance gate at 200k · drag with mouse to rotate · click presets to align</span>
+        </div>
+        <div class="i3d-tools">
+          <button class="i3d-btn active" data-i3d8-preset="-130.5,22,1">3D Gate</button>
+          <button class="i3d-btn" data-i3d8-preset="-90.02,0.02,1.08">Front · Acc vs. Step</button>
+          <button class="i3d-btn" data-i3d8-preset="-90.02,89.95,1.08">Top-Down · ρ vs. Step</button>
+          <button class="i3d-btn" data-i3d8-preset="-164,18,1">Wall Edge-On</button>
+          <span class="i3d-sep"></span>
+          <button class="i3d-btn active" data-i3d8-act="sync" title="Rotate both panels together">Sync</button>
+          <button class="i3d-btn" data-i3d8-act="spin" title="Auto-rotate">↻ Spin</button>
+          <button class="i3d-btn" data-i3d8-act="reset" title="Reset camera">Reset</button>
+        </div>
+      </div>
+      <div class="i3d-pair">
+        <div class="i3d-pane">
+          <div class="i3d-pane-hd blue">
+            <div class="i3d-pane-row">
+              <div class="i3d-pane-t"><i style="background:#1A56E8"></i>A · Waiting Token — Relation Drift</div>
+              <span class="i3d-step-pill">ρ<sub>wait</sub> &lt; 1 ⇒ readable</span>
+            </div>
+            <div class="i3d-eq-sub"><b>ρ<sub>wait</sub></b> = Relation's drift while waiting ÷ Next-loop read tolerance</div>
+          </div>
+          <canvas class="i3d-canvas" id="i3d-fig8-wait" aria-label="Interactive 3D waiting drift vs read tolerance"></canvas>
+        </div>
+        <div class="i3d-pane">
+          <div class="i3d-pane-hd blue">
+            <div class="i3d-pane-row">
+              <div class="i3d-pane-t"><i style="background:#1A56E8"></i>B · Frontier Token — Entity Write Error</div>
+              <span class="i3d-step-pill">ρ<sub>write</sub> &lt; 1 ⇒ reusable</span>
+            </div>
+            <div class="i3d-eq-sub"><b>ρ<sub>write</sub></b> = Written entity's output error ÷ Next-loop read tolerance</div>
+          </div>
+          <canvas class="i3d-canvas" id="i3d-fig8-write" aria-label="Interactive 3D frontier write error vs read tolerance"></canvas>
+        </div>
+      </div>
+      <div class="i3d-foot">
+        <div class="i3d-legend">
+          <span><b style="color:#3B82F6">●—</b> Generalizing (100.0% @ 200k)</span>
+          <span><b style="color:#EA580C">■--</b> Non-generalizing (0.7% @ 200k)</span>
+          <span><b style="color:#EF4444">▬</b> Read-tolerance wall (ρ = 1) · Hover any checkpoint to inspect</span>
+        </div>
+        <div class="i3d-cam" id="i3d-fig8-cam">azim -131° · elev 22° · zoom 1.00×</div>
+      </div>
+      <div class="i3d-tip" id="i3d-fig8-tip"></div>
+    </div>
+
+    <div class="contract reveal">
+      <div class="ct-text">
+        <div class="ct-k">Active contraction</div>
+        <div class="ct-h">Push a waiting relation off course by <span class="m">λ ≤ 0.8</span> — it comes back to <b>0.006</b> within <b>4 loops</b>.</div>
+        <p>Denoising Wait-CS (at 200k) contracts perturbations along the one-loop error direction, whereas unperturbed waiting tokens in CE-only drift past 1.05 within 16 loops.</p>
+      </div>
+      <svg class="ct-svg" id="ct-svg" viewBox="0 0 420 180" aria-label="Contraction schematic"></svg>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ BEYOND ============================ -->
+<section class="section beyond" id="beyond">
+  <div class="wrap">
+    <div class="pillar-head reveal">
+      <span class="pill-num">05</span>
+      <div>
+        <p class="kicker">Beyond one fixed world</p>
+        <h2>The same ≤2-hop objective transfers.</h2>
+        <p class="lede">Denoising Wait-CS at <b>d = 128</b> from ≤2-hop answers alone—across new graphs, non-bijective transitions, and fresh in-context tables.</p>
+      </div>
+    </div>
+    <div class="xp-cards reveal" id="xp-grid">
+      <!-- populated by app.js -->
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TAKEAWAYS ============================ -->
+<section class="section takeaways">
+  <div class="wrap">
+    <p class="kicker reveal">Three takeaways</p>
+    <div class="tk-grid">
+      <div class="tk reveal"><span>i</span><h3>Shallow labels can be enough.</h3><p>All answer supervision stops at two hops, yet a standard full-causal loop executes 2,048-hop chains at 99.92%.</p></div>
+      <div class="tk reveal"><span>ii</span><h3>Preserve what's waiting.</h3><p>A label-free consistency loss on unexecuted positions—Wait-CS—is the minimal ingredient that turns atomic skill into reusable composition.</p></div>
+      <div class="tk reveal"><span>iii</span><h3>ρ &lt; 1 is the switch.</h3><p>Deep composition emerges when waiting drift and write error both fall below the next loop's read tolerance; denoising makes that regime contract.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CITE ============================ -->
+<section class="section cite" id="cite">
+  <div class="wrap">
+    <p class="kicker reveal">Cite</p>
+    <div class="bib reveal">
+      <div class="bib-bar"><span>BibTeX</span><button class="copy-btn" id="copy-bib"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>Copy</span></button></div>
+<pre id="bibtex">@article{wang2026twohops,
+  title   = {When Do Two Hops Suffice? Learning Reusable Composition
+             in Looped Transformers},
+  author  = {Wang, Ru and Minegishi, Gouki and Zhang, Yivan and
+             Cao, Qi and Matsuo, Yutaka},
+  note    = {Preprint},
+  url     = {https://physicsru.github.io/two-hops-suffice/},
+  year    = {2026}
+}</pre>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <span>When Do Two Hops Suffice? · Project page</span>
+    <span class="muted">Pure HTML · CSS · JS — no build step. Numbers from the manuscript.</span>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+<script src="assets/interactive_3d_data.js"></script>
+<script src="interactive_3d.js"></script>
+</body>
+</html>
